@@ -44,7 +44,7 @@ import common.ImageFilter;
 import common.ImagePreview;
 import java.awt.Point;
 import java.net.URL;
-import java.util.ArrayList;
+import java.io.IOException;
 import java.util.prefs.Preferences;
 import javax.swing.JOptionPane;
 
@@ -54,7 +54,8 @@ public class Media {
     MediaTracker Tracker = new MediaTracker(new JLabel());
     Toolkit toolkit = Toolkit.getDefaultToolkit();
     JFileChooser fileChooser = new JFileChooser();
-    ArrayList<File> imageFiles = new ArrayList<File>();
+    private File imageDirectory;
+    private UnitImageIndex imageIndex;
     Integer trackerIndex = 0;
 
     public static final int OK = JOptionPane.OK_OPTION,
@@ -291,77 +292,23 @@ public class Media {
         if ( DirectoryPath.isEmpty() ) DirectoryPath = Prefs.get("DefaultImagePath", "");
         if ( DirectoryPath.isEmpty() ) return "";
 
-        //Create a list of the names to check first starting with the most accurate and working down
-        Name = Name.replace("\"", "").trim();
-        Model = Model.replace("\"", "").trim();
-        ArrayList<String> PossibleNames = new ArrayList<String>();
-        PossibleNames.add(Name + " " + Model);
-        PossibleNames.add(Model + " " + Name);
-        PossibleNames.add(Name);
-        PossibleNames.add((Name+Model).replace(" ", ""));
-        PossibleNames.add(Name.replace(" ", ""));
-        PossibleNames.add(Model.replace(" ", ""));
-        if ( Name.contains("(") ) {
-            String First = "", Second = "";
-            First = Name.split("\\(")[0].trim();
-            Second = Name.split("\\(")[1].replace("(", "").replace(")", "");
-            PossibleNames.add(Second + " (" + First + ") " + Model);
-            PossibleNames.add(Model + " " + Second + " (" + First + ")");
-            PossibleNames.add(First + " " + Model);
-            PossibleNames.add(Second + " " + Model);
-            PossibleNames.add(Second + " (" + First + ")");
-            PossibleNames.add(First);
-            PossibleNames.add(First.replace(" ", ""));
-            PossibleNames.add(Second);
-            PossibleNames.add(Second.replace(" ", ""));
+        File directory = new File(Utils.convertFilePathSeparator(DirectoryPath)).getAbsoluteFile();
+        if (directory.isFile() || (!directory.isDirectory()
+                && DirectoryPath.matches("(?i).*\\.(?:jpe?g|png|gif|tiff?|ssw|saw)$"))) {
+            directory = directory.getParentFile();
         }
-
-        if ( DirectoryPath.endsWith(".jpg") ||
-             DirectoryPath.endsWith(".png") ||
-             DirectoryPath.endsWith(".gif") ||
-             DirectoryPath.endsWith(".ssw") ||
-             DirectoryPath.endsWith(".saw") ) DirectoryPath = DirectoryPath.substring(0, DirectoryPath.lastIndexOf("\\")+1);
-        if ( !DirectoryPath.endsWith("\\") ) DirectoryPath += "\\";
-
-        String path;
-        if ( imageFiles.isEmpty() ) { imageFiles = LoadDirectories(DirectoryPath); }
-
-        for ( String nameToCheck : PossibleNames ) {
-            path = CheckDirectories( nameToCheck, imageFiles );
-            if ( !path.isEmpty() ) return path;
+        if (directory == null || !directory.isDirectory()) return "";
+        if (!directory.equals(imageDirectory) || imageIndex.isEmpty()) {
+            imageIndex = new UnitImageIndex(directory);
+            imageDirectory = directory;
         }
-
-        return "";
-    }
-
-    private ArrayList<File> LoadDirectories( String DirectoryPath ) {
-        ArrayList<File> fileList = new ArrayList<File>();
-        try
-        {
-            File d = new File(Utils.convertFilePathSeparator(DirectoryPath));
-            if ( d.isDirectory() ) {
-                for ( File f : d.listFiles() ) {
-                    if ( f.isDirectory() ) {
-                        fileList.addAll(LoadDirectories(f.getAbsolutePath()));
-                    } else {
-                        fileList.add(f);
-                    }
-                }
-            }
-        } catch ( Exception e ) { return fileList; }
-
-        return fileList;
-    }
-
-    private String CheckDirectories( String nameToCheck, ArrayList<File> files ) {
-        try
-        {
-            for( File f : files ) {
-                if ( f.getName().substring(0, f.getName().lastIndexOf(".")).toLowerCase().equals( nameToCheck.trim().toLowerCase() ) )
-                    return f.getCanonicalPath();
-            }
-        } catch ( Exception e ) { return ""; }
-        return "";
+        File match = imageIndex.find(Name, Model);
+        if (match == null) return "";
+        try {
+            return match.getCanonicalPath();
+        } catch (IOException ex) {
+            return match.getAbsolutePath();
+        }
     }
 
     public String FindMatchingImage( String Name, String Model ) {
